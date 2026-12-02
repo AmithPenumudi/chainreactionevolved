@@ -17,6 +17,7 @@ import { PUZZLE_ORDER, type PuzzleDef } from "@/game/puzzles";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { installCrashHandlers } from "@/lib/crash-log";
 import { syncIfSignedIn } from "@/game/sync/sync";
+import { runBackGuard } from "@/lib/back-guard";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -104,6 +105,12 @@ function Screens() {
 
   useEffect(() => {
     const onPop = () => {
+      // The screen on top may claim Back (close a panel, confirm leaving a match). History has
+      // already stepped back, so put the entry back and stay.
+      if (runBackGuard()) {
+        window.history.pushState({ cr: stack.current.length - 1 }, "");
+        return;
+      }
       const depth = Math.min(
         Math.max(0, Number(window.history.state?.cr ?? 0)),
         stack.current.length - 1,

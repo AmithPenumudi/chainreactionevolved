@@ -8,6 +8,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    // App-local plugins must be registered before the bridge starts in super.onCreate.
+    registerPlugin(DurableStorePlugin.class);
     super.onCreate(savedInstanceState);
 
     // Capacitor's core has no back-button handling (that lives in @capacitor/app), so Android

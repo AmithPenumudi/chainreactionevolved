@@ -30,6 +30,7 @@ import { playSfx } from "@/game/sound";
 import { haptic } from "@/game/haptics";
 import { MAX_UNDOS, UndoHistory, undoAllowed } from "@/game/undo";
 import { SYNC_APPLIED_EVENT, syncAfterMatch } from "@/game/sync/sync";
+import { setBackGuard } from "@/lib/back-guard";
 import { clearMatchInProgress, markMatchInProgress, settleAbandonedMatch } from "@/game/abandon";
 import {
   BOARD_PADDING,
@@ -347,6 +348,50 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
       if (settleAbandonedMatch()) window.dispatchEvent(new CustomEvent(SYNC_APPLIED_EVENT));
     };
   }, [abandonable]);
+
+  // Leaving now costs a loss, so it is never one stray tap away. Menu and Back both go through
+  // `requestLeave`, which asks first whenever a loss is pending. Back also closes an open panel
+  // or the question itself before it leaves anything — the order Android players expect, and
+  // without it Back with Tile Info open walked straight out of the match.
+  const [leavePrompt, setLeavePrompt] = useState(false);
+  const leaving = useRef(false);
+  const lossPending = () =>
+    abandonable &&
+    !recorded.current &&
+    state.winner === null &&
+    !state.draw &&
+    tally.current.orbsPlaced + tally.current.abilitiesUsed > 0;
+  const requestLeave = () => {
+    if (lossPending()) setLeavePrompt(true);
+    else leaveNow();
+  };
+  const leaveNow = () => {
+    // The exit itself produces a `popstate`; the guard must let that one through.
+    leaving.current = true;
+    setLeavePrompt(false);
+    onExit();
+  };
+  const onBack = useRef<() => boolean>(() => false);
+  onBack.current = () => {
+    if (leaving.current) return false;
+    if (leavePrompt) {
+      setLeavePrompt(false);
+      return true;
+    }
+    if (showTileInfo) {
+      setShowTileInfo(false);
+      return true;
+    }
+    if (lossPending()) {
+      setLeavePrompt(true);
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    setBackGuard(() => onBack.current());
+    return () => setBackGuard(null);
+  }, []);
 
   // True from the moment a move is accepted until it is committed. `clickable` cannot cover this:
   // it is a value from the last render, and two taps handled before React re-renders both see it
@@ -719,7 +764,7 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
         <header className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 sm:flex sm:items-center sm:justify-between">
           <div className="min-w-0">
             <button
-              onClick={onExit}
+              onClick={requestLeave}
               className="text-[10px] tracking-[0.3em] text-muted-foreground hover:text-foreground"
             >
               ← MENU
@@ -1116,6 +1161,43 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
                 />
               </div>
             </details>
+          </div>
+        )}
+
+        {leavePrompt && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            onClick={() => setLeavePrompt(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-title"
+          >
+            <div
+              className="w-full max-w-sm rounded-md border border-white/15 bg-[oklch(0.15_0.008_260)] p-5 text-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div id="leave-title" className="font-display text-sm tracking-[0.3em]">
+                LEAVE MATCH?
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Leaving now counts as a loss and ends your win streak.
+              </p>
+              <div className="mt-5 flex justify-center gap-3">
+                <button
+                  autoFocus
+                  onClick={() => setLeavePrompt(false)}
+                  className="rounded-md bg-foreground px-5 py-2 font-display text-xs tracking-[0.2em] text-background transition hover:bg-foreground/80"
+                >
+                  KEEP PLAYING
+                </button>
+                <button
+                  onClick={leaveNow}
+                  className="rounded-md border border-foreground/30 px-5 py-2 font-display text-xs tracking-[0.2em] transition hover:bg-foreground/10"
+                >
+                  LEAVE
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

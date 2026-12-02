@@ -223,8 +223,9 @@ and matches ended at the first shrink in 12 of 24 games; now 0 of 24.
 
 ### Local (the source of truth)
 
-Six `localStorage` keys: `cr-profile-v1`, `cr-settings-v1`, `cr-challenges-v1`, `cr_puzzles_v1`,
-`cr-crashlog-v1`, and `cr-active-match-v1` (a pending loss, see below).
+Seven `localStorage` keys: `cr-profile-v1`, `cr-settings-v1`, `cr-challenges-v1`, `cr_puzzles_v1`,
+`cr-crashlog-v1`, `cr-active-match-v1` (a pending loss) and `cr-durable-seq-v1` (the native
+mirror's sequence number), both described below.
 
 **Every loader sanitises.** Stored data is untrusted — it may come from an older build, a damaged
 write, or a hand-edited store. `sanitizeProfile`, `sanitizeSettings` and friends rebuild a valid
@@ -258,11 +259,28 @@ callers race. Pass-and-play is never charged: there is no single "you" to hold t
 A left match pays **no XP** (`MatchOutcome.abandoned`, set by `sanitizePendingLoss` and never read
 from storage): the completion bonus made "one move, then Back" a repeatable +25 XP.
 
-> **Trap: the WebView writes `localStorage` to disk lazily.** A process killed within roughly half
-> a second of a write loses it — a force-stop straight after the first move recorded no loss, and a
-> settings toggle reverted. Only the _first_ write of a match is exposed (later ones leave an older
-> marker behind). Fixing it means a native store that commits synchronously; nothing in JS can force
-> the flush.
+Because leaving now costs a loss, it is never one stray tap away: **← MENU and Back ask "Leave
+match?" first** whenever a loss is pending, and Back closes an open panel (Tile Info, or the
+question itself) before it leaves anything. Back reaches the app as a `popstate` that has already
+moved history, so `Screens` asks `runBackGuard()` (`src/lib/back-guard.ts`) first and, when the
+top screen claims it, pushes the entry back and stays. The guard must answer `false` for a Back it
+does not need — a deliberate exit (Menu with nothing at stake, a confirmed Leave) produces its own
+`popstate`, and `GameScreen` sets `leaving` so that one passes.
+
+**The WebView writes `localStorage` to disk lazily**, so on Android progress is mirrored into
+native storage (`src/lib/durable-storage.ts`, `capacitor-src/durable.ts`,
+`DurableStorePlugin.java`). A process killed within roughly half a second of a write used to lose
+it — a force-stop straight after the first move recorded no loss, and a settings toggle reverted —
+and nothing in JS can force the WebView to flush. Every write to a progress key is now also sent to
+SharedPreferences with `commit()`, and the full set again when the app is hidden.
+`localStorage` stays the source of truth: each mirrored write bumps `cr-durable-seq-v1` beside the
+data, the WebView commits a storage area's changes together, so a lost write loses its bump too —
+and only then, at launch and before the first render, does the native copy (with the higher
+number) get copied back. The crash log and the sync session token are deliberately not mirrored.
+
+> **Trap:** the mirror patches `Storage.prototype`, because the game modules call
+> `localStorage.setItem` directly and _assigning_ `localStorage.setItem` stores an item called
+> "setItem". Restore before installing the mirror, or the restore's own writes bump the sequence.
 
 ### Cloud (`src/game/sync/`)
 

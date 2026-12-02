@@ -236,15 +236,25 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     const t = tally.current;
     t.eliminations += res.eliminatedPlayers.length;
     t.cellsCaptured += res.capturedCells;
-    t.explosions += res.chainCount;
-    t.largestChain = Math.max(t.largestChain, res.chainCount);
-    const energyDelta = res.energyDelta ?? 0;
-    if (energyDelta > 0) t.energyEarned += energyDelta;
+    // Same clamp as `commitMove`: a capped cascade is an oscillation, not a chain anyone built.
+    const chain = res.truncated
+      ? Math.min(res.chainCount, res.boardAfter.rows * res.boardAfter.cols)
+      : res.chainCount;
+    t.explosions += chain;
+    t.largestChain = Math.max(t.largestChain, chain);
+    const cost = abilityId ? abilityById(abilityId).cost : 0;
+    // Energy earned is what actually reached the meter. Classic and Arena have no meter, yet the
+    // engine still reports a delta for every move: counting it let Classic games complete the
+    // 10,000-energy Abilities mastery. A cast's delta is net of its cost, so the gain is measured
+    // from after paying; and the meter stops at 100, so nothing past the cap counts either.
+    if (modeConfig.energy) {
+      const before = state.energy[youId] ?? 0;
+      const after = Math.min(100, Math.max(0, before + (res.energyDelta ?? 0)));
+      t.energyEarned += Math.max(0, after - (before - cost));
+    }
     if (abilityId) {
-      const def = abilityById(abilityId);
       t.abilitiesUsed += 1;
-      t.energySpent += def.cost;
-      t.energyEarned += Math.max(0, energyDelta + def.cost);
+      t.energySpent += cost;
       t.abilityCounts[abilityId] = (t.abilityCounts[abilityId] ?? 0) + 1;
     } else {
       t.orbsPlaced += 1;
@@ -632,6 +642,8 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     return (
       <VictoryScreen
         winner={winner}
+        // A bot beating the people at the table is a defeat for them, not a "victory".
+        defeat={!!winner.isAI && state.players.some((p) => !p.isAI)}
         turns={state.turn}
         durationMs={durationMs}
         largestChain={state.largestChain}

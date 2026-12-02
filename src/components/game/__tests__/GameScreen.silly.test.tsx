@@ -271,6 +271,17 @@ describe("leaving a match against bots counts as a loss", () => {
     expectNoErrors();
   }, 60_000);
 
+  it("a Classic match earns no energy: there is no meter to fill", async () => {
+    // Found on a device: Classic games tallied 11,493 energy and completed the 10,000-energy
+    // Abilities mastery without one ability ever being cast.
+    await mount(vsBot());
+    for (let i = 0; i < 40 && !/VICTORY|DEFEAT|DRAW/.test(host.textContent ?? ""); i++) {
+      await humanTurn();
+    }
+    expect(games()).toBe(1);
+    expect(savedProfile().stats.classic.energyEarned).toBe(0);
+  }, 60_000);
+
   it("pass-and-play is never charged", async () => {
     await mount(cfg([human(0), human(1)]));
     await act(async () => cell(0, 0).click());

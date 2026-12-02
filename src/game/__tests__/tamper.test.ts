@@ -134,6 +134,14 @@ describe("display names", () => {
     expect(cleanUsername("👨‍👩‍👧 fam")).toBe("👨‍👩‍👧 fam");
   });
 
+  it("caps by what a player sees as one character, never splitting a flag or a family", () => {
+    // Found on a device: "🔥👨‍👩‍👧‍👦🇮🇳😀…" saved as "🔥👨‍👩‍👧‍👦🇮", a lone regional indicator.
+    const family = "👨‍👩‍👧‍👦";
+    expect(cleanUsername("🇮🇳".repeat(20))).toBe("🇮🇳".repeat(16));
+    expect(cleanUsername(family.repeat(20))).toBe(family.repeat(16));
+    expect(cleanUsername("A".repeat(15) + "🇮🇳🇮🇳")).toBe("A".repeat(15) + "🇮🇳");
+  });
+
   it("a stored name of only invisible characters falls back to the default", () => {
     expect(sanitizeProfile({ username: "​⁠" }).username).toBe(DEFAULT_PROFILE.username);
   });

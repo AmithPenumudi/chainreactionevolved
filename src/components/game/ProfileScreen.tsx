@@ -6,7 +6,9 @@ import {
   MatchRecord,
   ModeStats,
   StatsMode,
+  USERNAME_MAX,
   avatarFor,
+  graphemes,
   favoriteAbility,
   levelInfo,
   totalStats,
@@ -77,8 +79,11 @@ export function ProfileScreen({ onBack }: Props) {
                 <input
                   autoFocus
                   value={draftName}
-                  maxLength={16}
-                  onChange={(e) => setDraftName(e.target.value)}
+                  // Capped by graphemes, not `maxLength`: that counts UTF-16 units and stopped a
+                  // flag or a family emoji halfway, saving a broken half-character.
+                  onChange={(e) =>
+                    setDraftName(graphemes(e.target.value).slice(0, USERNAME_MAX).join(""))
+                  }
                   className="min-w-0 flex-1 rounded-md border border-white/15 bg-white/[0.04] px-3 py-1.5 font-display text-lg tracking-wide outline-none focus:border-white/40"
                 />
                 <button
@@ -94,12 +99,12 @@ export function ProfileScreen({ onBack }: Props) {
                   setDraftName(profile.username);
                   setEditing(true);
                 }}
-                className="group flex items-baseline gap-2 text-left"
+                className="group flex w-full min-w-0 items-baseline gap-2 text-left"
               >
-                <span className="truncate font-display text-2xl font-black tracking-tight sm:text-3xl">
+                <span className="min-w-0 truncate font-display text-2xl font-black tracking-tight sm:text-3xl">
                   {profile.username}
                 </span>
-                <span className="text-[10px] tracking-[0.25em] text-muted-foreground group-hover:text-foreground">
+                <span className="shrink-0 text-[10px] tracking-[0.25em] text-muted-foreground group-hover:text-foreground">
                   EDIT
                 </span>
               </button>

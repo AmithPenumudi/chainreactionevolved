@@ -66,6 +66,25 @@ describe("leaving a match against bots", () => {
     expect(loadProfile().stats.classic.games).toBe(5);
   });
 
+  it("pays no XP: leaving after one move is not a way to level up", () => {
+    // Found on a device: Quick Play, one move, Back — repeated — took XP from 25 to 100.
+    const before = seedStreak();
+    markMatchInProgress(outcome({ eliminations: 3, largestChain: 12 }));
+    settleAbandonedMatch();
+    const after = loadProfile();
+    expect(after.xp).toBe(before.xp);
+    expect(after.recent[0].xp).toBe(0);
+  });
+
+  it("an edited marker cannot pay XP either", () => {
+    window.localStorage.setItem(
+      ACTIVE_MATCH_KEY,
+      JSON.stringify({ ...outcome({ eliminations: 1e9 }), abandoned: false }),
+    );
+    settleAbandonedMatch();
+    expect(loadProfile().xp).toBe(DEFAULT_PROFILE.xp);
+  });
+
   it("a match that ended normally leaves nothing to settle", () => {
     markMatchInProgress(outcome());
     clearMatchInProgress();

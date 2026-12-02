@@ -35,6 +35,8 @@ export function sanitizePendingLoss(raw: unknown): MatchOutcome | null {
     mode: r.mode as StatsMode,
     // Whatever the stored copy says: a match that never reached a result is not a win.
     won: false,
+    // Always set here, never trusted from storage: a left match pays no XP (see `xpForMatch`).
+    abandoned: true,
     players: Math.max(2, num(r.players)),
     turns: num(r.turns),
     detail: typeof r.detail === "string" ? r.detail.slice(0, 64) : undefined,

@@ -255,6 +255,14 @@ result or by undoing every move. Closing the game screen settles it immediately;
 settles it at the next launch, from whichever provider loads first. `settleAbandonedMatch` works
 on storage directly and removes the marker before recording, so it records once however many
 callers race. Pass-and-play is never charged: there is no single "you" to hold to it.
+A left match pays **no XP** (`MatchOutcome.abandoned`, set by `sanitizePendingLoss` and never read
+from storage): the completion bonus made "one move, then Back" a repeatable +25 XP.
+
+> **Trap: the WebView writes `localStorage` to disk lazily.** A process killed within roughly half
+> a second of a write loses it — a force-stop straight after the first move recorded no loss, and a
+> settings toggle reverted. Only the _first_ write of a match is exposed (later ones leave an older
+> marker behind). Fixing it means a native store that commits synchronously; nothing in JS can force
+> the flush.
 
 ### Cloud (`src/game/sync/`)
 
@@ -422,8 +430,11 @@ refuses anything that arrives meanwhile. `PuzzleGame` already did this with `bus
 
 **Display names go through `cleanUsername`** (`profile.ts`): control and invisible formatting
 characters stripped (a name of zero-width spaces looked blank; a right-to-left override flipped the
-text around it), whitespace collapsed, and the cap counted in characters — `slice` on UTF-16 units
-cut emoji in half. The profile name and the pass-and-play names in Setup both use it.
+text around it), whitespace collapsed, and the cap counted in graphemes (`graphemes()`, via
+`Intl.Segmenter`) — `slice` on UTF-16 units cut emoji in half, and a cut by code points still split
+a flag into a lone regional-indicator box. The profile name and the pass-and-play names in Setup
+both use it. The profile name input caps its draft the same way; don't put `maxLength` back on it —
+it counts UTF-16 units and stopped typing halfway through a flag, which was then saved.
 
 **Keys in sibling JSX conditionals.** Two adjacent `{cond && <div key={n}/>}` blocks are one
 React child list. Namespace their keys (`chain-${n}`, `shrink-${n}`) — independent counters
@@ -547,6 +558,10 @@ The `service_role` key belongs only in `.env.local` (gitignored). It bypasses RL
 13. **Don't read a value back out of a `setState` updater.** It may not have run yet. Keep the
     state in a ref when a caller needs the answer synchronously (see `ChallengeProvider`).
 14. **Guard moves with a ref, not with render state.** See `moveInFlight`.
+15. **The engine reports an `energyDelta` for every move, in every mode.** Only modes with
+    `modeConfig.energy` have a meter, so `trackResult` counts energy only there, and only what
+    reached the meter (a cast's delta is net of its cost; the meter stops at 100). Counting the raw
+    delta let Classic games complete the 10,000-energy Abilities mastery.
 
 ---
 

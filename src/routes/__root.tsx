@@ -10,6 +10,7 @@ import {
 import { type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { CLIENT_ONLY_BUILD } from "@/lib/build-target";
 
 const TITLE = "Chain Reaction: Evolved — Grid Strategy Game";
 const DESCRIPTION =
@@ -95,7 +96,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // Inter is bundled via @font-face in styles.css, so no third-party font requests are needed.
     links: [{ rel: "stylesheet", href: appCss }],
   }),
-  shellComponent: RootShell,
+  // The shell's <html>/<body> belong to the server-rendered document. The Android build mounts
+  // with createRoot into <div id="root"> inside <body>, and rendering the shell there makes React
+  // adopt <body> as a fiber *inside* the root whose container sits *in* that body. Any event
+  // React handles at the document level (`selectionchange`, fired as soon as a screen with a text
+  // input mounts) then walks body -> root -> body forever and the app freezes: Quick Play's
+  // Match Setup froze on every cold start.
+  shellComponent: CLIENT_ONLY_BUILD ? undefined : RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,

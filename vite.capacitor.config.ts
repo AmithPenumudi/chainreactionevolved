@@ -19,7 +19,12 @@ const appVersion = JSON.parse(
 ).version;
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(appVersion) },
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+    // Tells the root route there is no server-rendered document here, so it must not render
+    // its <html>/<body> shell into #root (see src/routes/__root.tsx).
+    __CLIENT_ONLY_BUILD__: "true",
+  },
   root: "capacitor-src",
   // .env lives at the project root, but envDir defaults to `root` — without this the
   // VITE_SUPABASE_* values are silently absent from the Android bundle and sync no-ops.

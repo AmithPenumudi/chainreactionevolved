@@ -419,6 +419,17 @@ pipeline, bundled by nitro for Cloudflare Workers, with `src/server.ts` as the s
 `vite.capacitor.config.ts` is a plain client-only build, because Capacitor has no server to run
 SSR against. They share `src/` and nothing else, so a change to one is not a change to both.
 
+> **Trap:** the root route's `shellComponent` renders `<html>`/`<body>`. That is right for the SSR
+> build, which hydrates the whole document, and fatal for the Android build, which mounts with
+> `createRoot` into `<div id="root">` _inside_ `<body>`: React adopts `<body>` as a fiber inside a
+> root whose container lives in that same body, and the first event React handles at the document
+> level (`selectionchange`, fired when a screen with a text input mounts) walks body → root → body
+> forever. The main thread spins, so nothing responds, Back included. Quick Play's Match Setup
+> froze on every cold start this way while every test passed. `vite.capacitor.config.ts` defines
+> `__CLIENT_ONLY_BUILD__`, read through `src/lib/build-target.ts`, and the shell is dropped when it
+> is set; `root-shell.test.ts` pins both halves. Anything else that renders `<html>`, `<head>` or
+> `<body>` from a component has the same problem in the Android build.
+
 Plugin order in the web config matters: Tailwind and path resolution, then `tanstackStart` (which
 generates the route tree), then nitro on `build` only, then `viteReact` last. The config also
 defines `import.meta.env.VITE_*` explicitly — Vite exposes those to the client automatically, but

@@ -55,6 +55,19 @@ describe("PUZZLES data integrity", () => {
     }
   });
 
+  // Player feedback: an enemy orb on the board reads as "beat RED", so a puzzle whose goal has
+  // nothing to do with an opponent sent players after the wrong objective.
+  it("a 'chain' puzzle puts no opponent on the board", () => {
+    for (const p of PUZZLES) {
+      if (p.objective.kind !== "chain") continue;
+      expect(p.playerColors, p.id).toHaveLength(1);
+      expect(
+        p.cells.filter((c) => c.owner !== undefined && c.owner !== 0),
+        p.id,
+      ).toEqual([]);
+    }
+  });
+
   it("PUZZLE_ORDER contains exactly the same puzzles as PUZZLES", () => {
     expect(PUZZLE_ORDER.length).toBe(PUZZLES.length);
     expect(new Set(PUZZLE_ORDER.map((p) => p.id))).toEqual(new Set(PUZZLES.map((p) => p.id)));

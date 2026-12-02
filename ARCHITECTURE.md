@@ -185,6 +185,11 @@ even-sized board has no true centre and quietly favours one player.
 **and** that the gold threshold equals the true optimum — so a puzzle can neither be impossible
 nor have an unintended shortcut.
 
+A puzzle shows an opponent only when the objective is about one. The ten chain puzzles used to
+carry a lone "context" enemy orb, and players read it as the goal and ignored the brief; they are
+now solo boards (`playerColors` of length 1), which `puzzles.test.ts` enforces. Capture and
+eliminate puzzles keep their extra enemy cells, since the target is an enemy there.
+
 ---
 
 ## 4. AI (`src/game/ai.ts`, `ai-client.ts`, `ai.worker.ts`)

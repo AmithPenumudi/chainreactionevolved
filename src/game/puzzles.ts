@@ -134,7 +134,7 @@ export const PUZZLES: PuzzleDef[] = [
 
   // 2 — RIPPLE (single move, chain ≥3)
   // Board: 5×5. Row of 3 player cells, all one orb from bursting.
-  // (0,0)=1 corner, (0,1)=2 edge, (0,2)=2 edge. Opponent (4,4)=1 for context.
+  // (0,0)=1 corner, (0,1)=2 edge, (0,2)=2 edge.
   // Solution: place at (0,2) → explodes[1] → (0,1) explodes[2] → (0,0) explodes[3].
   {
     id: "e-ripple",
@@ -145,7 +145,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 5,
     cols: 5,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 220,
@@ -155,7 +155,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 0, col: 0, owner: 0, orbs: 1 }, // corner, cap 2
       { row: 0, col: 1, owner: 0, orbs: 2 }, // edge, cap 3
       { row: 0, col: 2, owner: 0, orbs: 2 }, // edge, cap 3
-      { row: 4, col: 4, owner: 1, orbs: 1 }, // opponent — context only
     ],
   },
 
@@ -212,7 +211,7 @@ export const PUZZLES: PuzzleDef[] = [
   },
 
   // 5 — CROSS FIRE (single move, chain ≥5)
-  // Board: 5×5. Center (2,2)=3 + 4 interior neighbors each at 3. Opponent (0,4)=1 for context.
+  // Board: 5×5. Center (2,2)=3 + 4 interior neighbors each at 3.
   // Solution: place at (2,2) → explodes[1] → all 4 neighbors hit 4=cap → each explodes[2][3][4][5].
   {
     id: "e-cross-fire",
@@ -222,7 +221,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 5,
     cols: 5,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 250,
@@ -234,7 +233,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 3, col: 2, owner: 0, orbs: 3 }, // south interior, cap 4
       { row: 2, col: 1, owner: 0, orbs: 3 }, // west interior, cap 4
       { row: 2, col: 3, owner: 0, orbs: 3 }, // east interior, cap 4
-      { row: 0, col: 4, owner: 1, orbs: 1 }, // opponent — context only
     ],
   },
 
@@ -254,7 +252,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 5,
     cols: 5,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 3,
     medals: { gold: 2, silver: 2, bronze: 3 },
     xp: 280,
@@ -267,7 +265,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 1, col: 2, owner: 0, orbs: 3 }, // north arm, interior cap 4
       { row: 2, col: 0, owner: 0, orbs: 2 }, // far west, edge cap 3
       { row: 2, col: 4, owner: 0, orbs: 2 }, // far east, edge cap 3
-      { row: 0, col: 0, owner: 1, orbs: 1 }, // opponent — context only
     ],
   },
 
@@ -376,7 +373,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 6,
     cols: 6,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 350,
@@ -387,7 +384,6 @@ export const PUZZLES: PuzzleDef[] = [
       ...loadedBlock(6, 6, 0, 0, 1, 1),
       // Large cluster (bottom right, rows 3–5, cols 1–5 = 15 cells) — fires 15 explosions
       ...loadedBlock(6, 6, 3, 1, 5, 5),
-      { row: 0, col: 5, owner: 1, orbs: 1 }, // opponent — context only
     ],
   },
 
@@ -440,7 +436,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "arena",
     rows: 6,
     cols: 6,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 400,
@@ -455,7 +451,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 1, col: 3, owner: 0, orbs: 3 }, // north extension, interior cap=4
       { row: 2, col: 2, owner: 0, orbs: 3 }, // extension, interior cap=4
       { row: 2, col: 4, owner: 0, orbs: 3 }, // extension, interior cap=4
-      { row: 0, col: 0, owner: 1, orbs: 1 }, // opponent — context only
     ],
   },
 
@@ -566,7 +561,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 7,
     cols: 7,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 550,
@@ -587,8 +582,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 3, col: 6, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 4, col: 6, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 5, col: 6, owner: 0, orbs: 2 }, // edge, cap=3 — final explosion
-      // Opponent context
-      { row: 6, col: 0, owner: 1, orbs: 1 },
     ],
   },
 
@@ -641,7 +634,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "arena",
     rows: 6,
     cols: 6,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 600,
@@ -663,8 +656,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 5, col: 3, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 5, col: 4, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 5, col: 5, owner: 0, orbs: 1 }, // corner, cap=2
-      // Opponent context
-      { row: 3, col: 3, owner: 1, orbs: 1 },
     ],
   },
 
@@ -709,7 +700,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 7,
     cols: 7,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 700,
@@ -735,8 +726,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 5, col: 6, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 4, col: 6, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 3, col: 6, owner: 0, orbs: 2 }, // edge, cap=3 — final explosion [16]
-      // Opponent context
-      { row: 0, col: 6, owner: 1, orbs: 1 },
     ],
   },
 
@@ -809,7 +798,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 7,
     cols: 7,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 1000,
@@ -838,8 +827,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 6, col: 2, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 6, col: 1, owner: 0, orbs: 2 }, // edge, cap=3
       { row: 6, col: 0, owner: 0, orbs: 1 }, // corner, cap=2 — final explosion [19]
-      // Opponent context
-      { row: 3, col: 0, owner: 1, orbs: 1 },
     ],
   },
 
@@ -940,7 +927,7 @@ export const PUZZLES: PuzzleDef[] = [
     modeKind: "classic",
     rows: 7,
     cols: 7,
-    playerColors: [0, 1],
+    playerColors: [0],
     maxMoves: 2,
     medals: { gold: 1, silver: 1, bronze: 2 },
     xp: 1100,
@@ -974,8 +961,6 @@ export const PUZZLES: PuzzleDef[] = [
       { row: 4, col: 0, owner: 0, orbs: 2 },
       { row: 3, col: 0, owner: 0, orbs: 2 },
       { row: 2, col: 0, owner: 0, orbs: 2 }, // edge, cap=3 — final explosion [23]
-      // Opponent context
-      { row: 3, col: 3, owner: 1, orbs: 1 },
     ],
   },
 

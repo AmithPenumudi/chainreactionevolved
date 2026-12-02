@@ -5,8 +5,19 @@ import {
   saveProfile,
   type PlayerProfile,
 } from "../profile";
-import { loadPuzzleProgress, savePuzzleProgress, type PuzzleProgress } from "../puzzles";
-import { freshState, loadChallenges, saveChallenges, type ChallengeState } from "../challenges";
+import {
+  loadPuzzleProgress,
+  sanitizePuzzleProgress,
+  savePuzzleProgress,
+  type PuzzleProgress,
+} from "../puzzles";
+import {
+  freshState,
+  loadChallenges,
+  sanitizeChallengeState,
+  saveChallenges,
+  type ChallengeState,
+} from "../challenges";
 import { mergeChallengeState, mergeProfiles, mergePuzzleProgress } from "./merge";
 import { ensureUserId, currentUserId, getClient } from "./client";
 
@@ -87,7 +98,16 @@ export async function syncProgress(
   const read = await attempt(store.read(userId));
   // Could not read: stop. Writing now would push this device's copy over a row we never saw.
   if (!read.ok) return null;
-  const merged = read.value ? mergeData(local, read.value) : local;
+  // The merge is pure and the remote side is sanitised on the way in, so this should never throw.
+  // If it ever does, the pass is abandoned rather than rejecting: `syncAfterMatch` is fired and
+  // forgotten, and a throw here used to fail every later sync too, because the row that caused it
+  // was still there.
+  let merged: PlayerData;
+  try {
+    merged = read.value ? mergeData(local, read.value) : local;
+  } catch {
+    return null;
+  }
   const wrote = await attempt(store.write(userId, merged));
   if (!wrote.ok) return null;
   writeLocal(merged);
@@ -114,6 +134,21 @@ export async function syncAfterMatch(store = supabaseStore()): Promise<PlayerDat
   return syncProgress(store, userId.value);
 }
 
+/**
+ * Re-validates a cloud row on the way in. The row is whatever some build of the app wrote — or a
+ * player with their own session token — so it gets the same sanitizers that guard damaged local
+ * storage. Puzzles and challenges used to be cast rather than checked: a `null` puzzle record made
+ * the merge throw on every sync from then on, and a malformed one was merged and written back.
+ */
+export function sanitizePlayerData(raw: unknown): PlayerData {
+  const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    profile: sanitizeProfile(row.profile),
+    puzzles: sanitizePuzzleProgress(row.puzzles),
+    challenges: { ...freshState(), ...sanitizeChallengeState(row.challenges) },
+  };
+}
+
 /** The Supabase-backed store, or null when no backend is configured. */
 export function supabaseStore(): RemoteStore | null {
   const supabase = getClient();
@@ -126,13 +161,7 @@ export function supabaseStore(): RemoteStore | null {
         .eq("user_id", userId)
         .maybeSingle();
       if (error || !data) return null;
-      // Re-validated on the way in: the row is whatever some build of the app wrote, and the
-      // sanitizers are the same ones that guard damaged localStorage.
-      return {
-        profile: sanitizeProfile(data.profile),
-        puzzles: (data.puzzles ?? {}) as PuzzleProgress,
-        challenges: { ...freshState(), ...((data.challenges ?? {}) as ChallengeState) },
-      };
+      return sanitizePlayerData(data);
     },
     async write(userId, data) {
       const { error } = await supabase.from("player_data").upsert(

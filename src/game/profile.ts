@@ -91,7 +91,10 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   updatedAt: 0,
 };
 
-const STORAGE_KEY = "cr-profile-v1";
+export const PROFILE_STORAGE_KEY = "cr-profile-v1";
+const STORAGE_KEY = PROFILE_STORAGE_KEY;
+/** What the name field allows. Storage accepts a little more, so an older build's name survives. */
+export const USERNAME_MAX = 16;
 const MAX_RECENT = 5;
 
 const MAX_STAT = 1_000_000_000;
@@ -143,12 +146,29 @@ function sanitizeRecent(raw: unknown): MatchRecord[] {
     }));
 }
 
+/**
+ * A display name made safe to show: control and invisible formatting characters removed (a name
+ * of only zero-width spaces looked empty but was not, and a stray right-to-left override flips
+ * every name beside it), whitespace collapsed, and the length capped by characters rather than
+ * UTF-16 units — `slice` on units cut an emoji in half and left a lone surrogate that renders as
+ * a replacement box. Returns "" when nothing printable is left; callers decide the fallback.
+ */
+export function cleanUsername(raw: string, max = USERNAME_MAX): string {
+  // Whitespace first, so a tab or newline becomes a space rather than vanishing. The zero-width
+  // joiner is kept: it is what holds multi-part emoji (families, flags with modifiers) together.
+  const printable = raw
+    .replace(/\s+/gu, " ")
+    .replace(/(?!\u200D)[\p{Cc}\p{Cf}]/gu, "")
+    .trim();
+  return Array.from(printable).slice(0, max).join("").trim();
+}
+
 /** Rebuilds a profile from untrusted storage: wrong types can never reach the UI or the math. */
 export function sanitizeProfile(raw: unknown): PlayerProfile {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_PROFILE;
   const p = raw as Record<string, unknown>;
   const stats = (p.stats && typeof p.stats === "object" ? p.stats : {}) as Record<string, unknown>;
-  const name = typeof p.username === "string" ? p.username.trim().slice(0, 24) : "";
+  const name = typeof p.username === "string" ? cleanUsername(p.username, 24) : "";
   const avatar = typeof p.avatarId === "string" ? p.avatarId : "";
   const streak = safeNum(p.currentStreak);
   return {

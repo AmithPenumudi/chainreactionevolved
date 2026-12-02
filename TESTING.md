@@ -60,6 +60,22 @@ rather than the rules as written. Each assertion that reads like a regression no
   is commutative to the byte, idempotent, and reaches a fixed point within one further pass; plus
   time-zone-split period keys, a rollover that must not resurrect a claim, and a two-device
   offline-then-online exchange
+- `tamper.test.ts` — the player editing their own save or cloud row: negative or huge numbers,
+  prototype keys, a 50,000-entry match list, invisible / right-to-left / emoji names, and every
+  shape of damaged `player_data` row (one of which made every sync throw, another erased a solved
+  puzzle)
+- `abandon.test.ts` — leaving a match against bots is recorded as a loss exactly once, and an
+  edited or damaged pending-loss marker can neither crash the launch nor become a win
+
+Player-behaviour suites drive the real screens rather than the engine:
+
+- `GameScreen.silly.test.tsx` — taps hammered before React can re-render (one move, one turn),
+  taps on an opponent's cell or during the bot's turn, leaving mid-explosion, and leaving or killing
+  the app mid-match (a loss, recorded once; free if nothing was played or every move was undone;
+  never in pass-and-play)
+- `Providers.persistence.test.tsx` — every challenge claim pays its XP (only the first one did), a
+  double tap on CLAIM pays once, progress survives a restart, and a second browser tab's writes are
+  picked up instead of overwritten
 
 Bot decisions are seeded through a stubbed `Math.random` in the adversarial AI suite, so a failure
 there is reproducible from its seed rather than being a flake.

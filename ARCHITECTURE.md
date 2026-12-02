@@ -223,14 +223,38 @@ and matches ended at the first shrink in 12 of 24 games; now 0 of 24.
 
 ### Local (the source of truth)
 
-Five `localStorage` keys: `cr-profile-v1`, `cr-settings-v1`, `cr-challenges-v1`, `cr_puzzles_v1`,
-`cr-crashlog-v1`.
+Six `localStorage` keys: `cr-profile-v1`, `cr-settings-v1`, `cr-challenges-v1`, `cr_puzzles_v1`,
+`cr-crashlog-v1`, and `cr-active-match-v1` (a pending loss, see below).
 
 **Every loader sanitises.** Stored data is untrusted — it may come from an older build, a damaged
 write, or a hand-edited store. `sanitizeProfile`, `sanitizeSettings` and friends rebuild a valid
 object from whatever they find, and are reused to validate data coming back from the network.
 `persistence.test.ts` feeds them every shape of garbage, plus storage that throws on read/write
-(private mode, quota).
+(private mode, quota); `tamper.test.ts` covers deliberate edits — a player changing their own save
+or their own cloud row. Progression is cosmetic, so the bar is not "cheating is impossible" but "no
+edit crashes the app, wedges sync, or pays out more than the edit itself". The one that did: a
+puzzle record edited to a negative `xpAwarded`, which `applySolve` paid back on the next replay.
+`sanitizePuzzleProgress` now refuses negative XP and a `bestMoves` below one.
+
+> **Trap: never read a result out of a `setState` updater.** `ChallengeProvider.claim` set
+> `granted` inside the updater and returned it. React runs an updater eagerly only when nothing
+> else is pending on that component, and otherwise defers it to the next render — so every claim
+> after the first marked the challenge claimed and **paid 0 XP**. Every unit test passed; the
+> production build showed it on the second claim. The provider now keeps its state in a ref that
+> each write updates synchronously, which also makes a double tap on CLAIM pay once.
+
+**A second tab of the web build.** Each provider holds its copy in memory and writes the whole
+blob, so two tabs used to overwrite each other's matches. The profile and challenge providers
+reload on the `storage` event for their key. (Android has one WebView, so this is web-only.)
+
+**Leaving a match against bots is a loss** (`src/game/abandon.ts`, the owner's decision). Only
+results were recorded, so backing out of a losing match — or swiping the app away — kept a win
+streak. With exactly one human against bots and at least one move made, `GameScreen` keeps the
+loss the match would become in `cr-active-match-v1`, refreshed after every move, cleared by a
+result or by undoing every move. Closing the game screen settles it immediately; a killed app
+settles it at the next launch, from whichever provider loads first. `settleAbandonedMatch` works
+on storage directly and removes the marker before recording, so it records once however many
+callers race. Pass-and-play is never charged: there is no single "you" to hold to it.
 
 ### Cloud (`src/game/sync/`)
 
@@ -282,6 +306,13 @@ that would have kept overwriting each other forever, because every pass produced
 Key **order** is settled by sorting too (`abilityCounts`, puzzle ids, challenge ids, union sets).
 The contents were already order-independent; the serialised form was not, and a blob that differs
 only in key order still reads as a change to anything comparing it.
+
+**The cloud row is sanitised like local storage.** `sanitizePlayerData` runs the same sanitizers
+over whatever `player_data` holds. Puzzles and challenges used to be cast, not checked: a row with
+`claimed: null` made `mergeChallengeState` throw on **every** sync from then on, and a half-written
+puzzle record merged to `bestMoves: NaN`, which the local loader then dropped — erasing a puzzle the
+device had solved. `syncProgress` also abandons the pass if the merge throws anyway, rather than
+rejecting a promise nobody awaits.
 
 **A failed read aborts the pass.** "Read threw" and "no row yet" must not be conflated: pushing
 local over a row you could not read would clobber another device.
@@ -382,6 +413,17 @@ untappable cells.
 
 **Accessibility.** Every cell carries a screen-reader label from `src/game/a11y.ts` describing
 position, tile, owner, orbs vs critical mass and modifiers.
+
+**One move at a time, by ref.** `clickable` is a value from the last render, so two taps handled
+before React re-renders both pass it. Each computed a move from the same stale state and committed
+it: one orb on the board, but the turn advanced once per tap and every tap counted as a placed orb.
+`GameScreen.playResult` holds `moveInFlight` (a ref, read live) from acceptance to commit, and
+refuses anything that arrives meanwhile. `PuzzleGame` already did this with `busy`.
+
+**Display names go through `cleanUsername`** (`profile.ts`): control and invisible formatting
+characters stripped (a name of zero-width spaces looked blank; a right-to-left override flipped the
+text around it), whitespace collapsed, and the cap counted in characters — `slice` on UTF-16 units
+cut emoji in half. The profile name and the pass-and-play names in Setup both use it.
 
 **Keys in sibling JSX conditionals.** Two adjacent `{cond && <div key={n}/>}` blocks are one
 React child list. Namespace their keys (`chain-${n}`, `shrink-${n}`) — independent counters
@@ -502,6 +544,9 @@ The `service_role` key belongs only in `.env.local` (gitignored). It bypasses RL
 12. **Every merge must be commutative, including its tie-breaks and its key order.** Two devices
     that disagree write to each other forever. `merge.adversarial.test.ts` fuzzes this over 200
     random pairs and asserts byte-identical results both ways round.
+13. **Don't read a value back out of a `setState` updater.** It may not have run yet. Keep the
+    state in a ref when a caller needs the answer synchronously (see `ChallengeProvider`).
+14. **Guard moves with a ref, not with render state.** See `moveInFlight`.
 
 ---
 

@@ -1175,28 +1175,41 @@ export type PuzzleProgress = Record<string, PuzzleRecord>;
 
 const STORAGE_KEY = "cr_puzzles_v1";
 
+/**
+ * Keeps only well-formed records, so a damaged or hand-edited entry can never poison unlock,
+ * medal or XP logic. Used on local storage and on whatever the cloud row holds.
+ *
+ * `xpAwarded` must not be negative: `applySolve` pays `earned - xpAwarded`, so a record edited to
+ * `-1e9` paid out a billion XP on the next replay. `bestMoves` is a count of moves that solved
+ * the puzzle, so anything below one is not a record of a solve.
+ */
+export function sanitizePuzzleProgress(raw: unknown): PuzzleProgress {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: PuzzleProgress = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const rec = value as Partial<PuzzleRecord>;
+    if (
+      (rec.medal === "gold" || rec.medal === "silver" || rec.medal === "bronze") &&
+      typeof rec.bestMoves === "number" &&
+      Number.isInteger(rec.bestMoves) &&
+      rec.bestMoves >= 1 &&
+      typeof rec.xpAwarded === "number" &&
+      Number.isFinite(rec.xpAwarded) &&
+      rec.xpAwarded >= 0
+    ) {
+      out[id] = { medal: rec.medal, bestMoves: rec.bestMoves, xpAwarded: rec.xpAwarded };
+    }
+  }
+  return out;
+}
+
 export function loadPuzzleProgress(): PuzzleProgress {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    // Keep only well-formed records so a damaged entry can never poison unlock/medal logic.
-    const out: PuzzleProgress = {};
-    for (const [id, rec] of Object.entries(parsed as Record<string, Partial<PuzzleRecord>>)) {
-      if (
-        rec &&
-        (rec.medal === "gold" || rec.medal === "silver" || rec.medal === "bronze") &&
-        typeof rec.bestMoves === "number" &&
-        Number.isFinite(rec.bestMoves) &&
-        typeof rec.xpAwarded === "number" &&
-        Number.isFinite(rec.xpAwarded)
-      ) {
-        out[id] = { medal: rec.medal, bestMoves: rec.bestMoves, xpAwarded: rec.xpAwarded };
-      }
-    }
-    return out;
+    return sanitizePuzzleProgress(JSON.parse(raw));
   } catch {
     return {};
   }

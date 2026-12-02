@@ -564,9 +564,10 @@ export function freshState(now = Date.now()): ChallengeState {
   };
 }
 
-const STORAGE_KEY = "cr-challenges-v1";
+export const CHALLENGES_STORAGE_KEY = "cr-challenges-v1";
+const STORAGE_KEY = CHALLENGES_STORAGE_KEY;
 
-function sanitizeChallengeState(raw: unknown): Partial<ChallengeState> {
+export function sanitizeChallengeState(raw: unknown): Partial<ChallengeState> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const p = raw as Record<string, unknown>;
   const out: Partial<ChallengeState> = {};

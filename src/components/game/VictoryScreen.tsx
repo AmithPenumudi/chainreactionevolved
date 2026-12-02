@@ -3,6 +3,8 @@ import { colorFor, PLAYER_SYMBOLS, lighten, withAlpha } from "@/game/colors";
 
 interface Props {
   winner: PlayerConfig;
+  /** The winner is a bot and at least one human played: headline the result as a defeat. */
+  defeat?: boolean;
   turns: number;
   durationMs: number;
   largestChain: number;
@@ -15,6 +17,7 @@ interface Props {
 
 export function VictoryScreen({
   winner,
+  defeat = false,
   turns,
   durationMs,
   largestChain,
@@ -42,7 +45,9 @@ export function VictoryScreen({
         }}
       />
       <div className="relative w-full max-w-2xl text-center">
-        <div className="font-display text-xs tracking-[0.5em] text-muted-foreground">VICTORY</div>
+        <div className="font-display text-xs tracking-[0.5em] text-muted-foreground">
+          {defeat ? "DEFEAT" : "VICTORY"}
+        </div>
         <div
           className="mx-auto mt-4 grid h-24 w-24 place-items-center rounded-full text-4xl"
           style={{

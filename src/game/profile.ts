@@ -91,7 +91,10 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   updatedAt: 0,
 };
 
-const STORAGE_KEY = "cr-profile-v1";
+export const PROFILE_STORAGE_KEY = "cr-profile-v1";
+const STORAGE_KEY = PROFILE_STORAGE_KEY;
+/** What the name field allows. Storage accepts a little more, so an older build's name survives. */
+export const USERNAME_MAX = 16;
 const MAX_RECENT = 5;
 
 const MAX_STAT = 1_000_000_000;
@@ -143,12 +146,41 @@ function sanitizeRecent(raw: unknown): MatchRecord[] {
     }));
 }
 
+/**
+ * A display name made safe to show: control and invisible formatting characters removed (a name
+ * of only zero-width spaces looked empty but was not, and a stray right-to-left override flips
+ * every name beside it), whitespace collapsed, and the length capped by what a player sees as one
+ * character (a grapheme) rather than UTF-16 units or code points — `slice` on units cut an emoji
+ * in half and left a lone surrogate, and a cut by code points still split a flag (two regional
+ * indicators) into a lone letter box. Returns "" when nothing printable is left; callers decide
+ * the fallback.
+ */
+export function cleanUsername(raw: string, max = USERNAME_MAX): string {
+  // Whitespace first, so a tab or newline becomes a space rather than vanishing. The zero-width
+  // joiner is kept: it is what holds multi-part emoji (families, flags with modifiers) together.
+  const printable = raw
+    .replace(/\s+/gu, " ")
+    .replace(/(?!\u200D)[\p{Cc}\p{Cf}]/gu, "")
+    .trim();
+  return graphemes(printable).slice(0, max).join("").trim();
+}
+
+/** Splits text into user-perceived characters; code points where `Intl.Segmenter` is missing. */
+export function graphemes(text: string): string[] {
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  if (!Seg) return Array.from(text);
+  return Array.from(
+    new Seg(undefined, { granularity: "grapheme" }).segment(text),
+    (s) => s.segment,
+  );
+}
+
 /** Rebuilds a profile from untrusted storage: wrong types can never reach the UI or the math. */
 export function sanitizeProfile(raw: unknown): PlayerProfile {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_PROFILE;
   const p = raw as Record<string, unknown>;
   const stats = (p.stats && typeof p.stats === "object" ? p.stats : {}) as Record<string, unknown>;
-  const name = typeof p.username === "string" ? p.username.trim().slice(0, 24) : "";
+  const name = typeof p.username === "string" ? cleanUsername(p.username, 24) : "";
   const avatar = typeof p.avatarId === "string" ? p.avatarId : "";
   const streak = safeNum(p.currentStreak);
   return {
@@ -240,9 +272,16 @@ export interface MatchOutcome {
   portalTransfers: number;
   amplifierExplosions: number;
   powerTilesCaptured: number;
+  /**
+   * The match was left unfinished and is being recorded as a loss (`abandon.ts`). It pays no XP:
+   * the completion bonus is for completing, and paying it made "one move, then Back" the fastest
+   * way to level up — about 25 XP a time against a bot, for a loss.
+   */
+  abandoned?: boolean;
 }
 
 export function xpForMatch(o: MatchOutcome): number {
+  if (o.abandoned) return 0;
   return (
     XP_RULES.complete +
     (o.won ? XP_RULES.win : 0) +

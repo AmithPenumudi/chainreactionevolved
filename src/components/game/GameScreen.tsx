@@ -29,7 +29,8 @@ import { speedFactor, useSettings } from "@/game/settings";
 import { playSfx } from "@/game/sound";
 import { haptic } from "@/game/haptics";
 import { MAX_UNDOS, UndoHistory, undoAllowed } from "@/game/undo";
-import { syncAfterMatch } from "@/game/sync/sync";
+import { SYNC_APPLIED_EVENT, syncAfterMatch } from "@/game/sync/sync";
+import { clearMatchInProgress, markMatchInProgress, settleAbandonedMatch } from "@/game/abandon";
 import {
   BOARD_PADDING,
   CELL_GAP,
@@ -37,7 +38,7 @@ import {
   ZOOM_BELOW,
   ZOOMED_CELL,
 } from "@/game/board-size";
-import { statsModeFor, useProfile } from "@/game/profile";
+import { statsModeFor, useProfile, type MatchOutcome } from "@/game/profile";
 import { useChallenges } from "@/game/challenges";
 
 interface Props {
@@ -235,15 +236,25 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     const t = tally.current;
     t.eliminations += res.eliminatedPlayers.length;
     t.cellsCaptured += res.capturedCells;
-    t.explosions += res.chainCount;
-    t.largestChain = Math.max(t.largestChain, res.chainCount);
-    const energyDelta = res.energyDelta ?? 0;
-    if (energyDelta > 0) t.energyEarned += energyDelta;
+    // Same clamp as `commitMove`: a capped cascade is an oscillation, not a chain anyone built.
+    const chain = res.truncated
+      ? Math.min(res.chainCount, res.boardAfter.rows * res.boardAfter.cols)
+      : res.chainCount;
+    t.explosions += chain;
+    t.largestChain = Math.max(t.largestChain, chain);
+    const cost = abilityId ? abilityById(abilityId).cost : 0;
+    // Energy earned is what actually reached the meter. Classic and Arena have no meter, yet the
+    // engine still reports a delta for every move: counting it let Classic games complete the
+    // 10,000-energy Abilities mastery. A cast's delta is net of its cost, so the gain is measured
+    // from after paying; and the meter stops at 100, so nothing past the cap counts either.
+    if (modeConfig.energy) {
+      const before = state.energy[youId] ?? 0;
+      const after = Math.min(100, Math.max(0, before + (res.energyDelta ?? 0)));
+      t.energyEarned += Math.max(0, after - (before - cost));
+    }
     if (abilityId) {
-      const def = abilityById(abilityId);
       t.abilitiesUsed += 1;
-      t.energySpent += def.cost;
-      t.energyEarned += Math.max(0, energyDelta + def.cost);
+      t.energySpent += cost;
       t.abilityCounts[abilityId] = (t.abilityCounts[abilityId] ?? 0) + 1;
     } else {
       t.orbsPlaced += 1;
@@ -267,16 +278,12 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.winner]);
 
-  // Record the finished match into the player profile exactly once.
-  useEffect(() => {
-    if (recorded.current) return;
-    if (state.winner === null && !state.draw) return;
-    if (youId === null) return;
-    recorded.current = true;
+  /** What this match contributes to the profile and challenges, from the local player's tally. */
+  const buildOutcome = (won: boolean): MatchOutcome => {
     const t = tally.current;
-    const outcome = {
+    return {
       mode: statsModeFor(config.modeKind),
-      won: state.winner === youId,
+      won,
       players: state.players.length,
       turns: state.turn,
       detail:
@@ -292,12 +299,23 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
       abilitiesUsed: t.abilitiesUsed,
       energyEarned: t.energyEarned,
       energySpent: t.energySpent,
-      abilityCounts: t.abilityCounts,
+      abilityCounts: { ...t.abilityCounts },
       orbsPlaced: t.orbsPlaced,
       portalTransfers: t.portalTransfers,
       amplifierExplosions: t.amplifierExplosions,
       powerTilesCaptured: t.powerTilesCaptured,
     };
+  };
+
+  // Record the finished match into the player profile exactly once.
+  useEffect(() => {
+    if (recorded.current) return;
+    if (state.winner === null && !state.draw) return;
+    if (youId === null) return;
+    recorded.current = true;
+    // It reached a result, so it is no longer a match that could be walked out on.
+    clearMatchInProgress();
+    const outcome = buildOutcome(state.winner === youId);
     recordMatch(outcome);
     recordOutcome(outcome);
     // First thing worth keeping, so this is where the anonymous account gets created — not at
@@ -307,7 +325,47 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.winner, state.draw]);
 
+  // Leaving a match against bots part-way is a loss (see `abandon.ts`). While it is undecided and
+  // the player has a move on the board, keep the loss it would become in storage, so it is
+  // recorded even if the app is killed rather than closed. Undoing every move makes leaving free
+  // again; a result removes it.
+  const abandonable = undoEnabled && youId !== null;
+  useEffect(() => {
+    if (!abandonable || recorded.current) return;
+    if (state.winner !== null || state.draw) return;
+    const t = tally.current;
+    if (t.orbsPlaced + t.abilitiesUsed > 0) markMatchInProgress(buildOutcome(false));
+    else clearMatchInProgress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, abandonable]);
+
+  // Closing the game screen (Menu, Back, Quit) settles a pending loss straight away, and tells
+  // the providers to re-read what it wrote. A finished or untouched match has nothing pending.
+  useEffect(() => {
+    if (!abandonable) return;
+    return () => {
+      if (settleAbandonedMatch()) window.dispatchEvent(new CustomEvent(SYNC_APPLIED_EVENT));
+    };
+  }, [abandonable]);
+
+  // True from the moment a move is accepted until it is committed. `clickable` cannot cover this:
+  // it is a value from the last render, and two taps handled before React re-renders both see it
+  // as true. Each then computed a move from the same stale state and committed it — the board
+  // showed one orb, but the turn advanced once per tap, the stats counted every tap as a placed
+  // orb and the undo history filled with copies. A ref is read live, so the second tap is refused.
+  const moveInFlight = useRef(false);
+
   const playResult = async (res: MoveResult, abilityId?: AbilityId) => {
+    if (moveInFlight.current) return;
+    moveInFlight.current = true;
+    try {
+      await resolveResult(res, abilityId);
+    } finally {
+      moveInFlight.current = false;
+    }
+  };
+
+  const resolveResult = async (res: MoveResult, abilityId?: AbilityId) => {
     if (undoEnabled && res.player === youId) {
       undoHistory.current.record({
         state,
@@ -402,7 +460,8 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
 
   /** Rewinds to just before the human's last move (bot replies included). */
   const handleUndo = () => {
-    if (!undoEnabled || anim.running || state.winner !== null || state.draw) return;
+    if (!undoEnabled || anim.running || moveInFlight.current) return;
+    if (state.winner !== null || state.draw) return;
     if (currentPlayer.isAI) return; // a bot is thinking / moving: wait for the human's turn
     const snap = undoHistory.current.undo();
     if (!snap) return;
@@ -583,6 +642,8 @@ export function GameScreen({ config, onExit, onRematch }: Props) {
     return (
       <VictoryScreen
         winner={winner}
+        // A bot beating the people at the table is a defeat for them, not a "victory".
+        defeat={!!winner.isAI && state.players.some((p) => !p.isAI)}
         turns={state.turn}
         durationMs={durationMs}
         largestChain={state.largestChain}

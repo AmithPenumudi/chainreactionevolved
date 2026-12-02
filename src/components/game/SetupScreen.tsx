@@ -9,6 +9,7 @@ import {
 } from "@/game/engine";
 import { PLAYER_COLOR_NAMES, PLAYER_SYMBOLS, colorFor, lighten } from "@/game/colors";
 import { ARENA_MAPS, ArenaMapId } from "@/game/arena-maps";
+import { USERNAME_MAX, cleanUsername } from "@/game/profile";
 import {
   ChaosConfig,
   clampChaosConfig,
@@ -135,7 +136,9 @@ export function SetupScreen({ onBack, onStart }: Props) {
   const start = () => {
     const players: PlayerConfig[] = Array.from({ length: playerCount }, (_, i) => ({
       id: i,
-      name: names[i] || `Player ${i + 1}`,
+      // A name of only spaces (or invisible characters) used to win over the default and leave
+      // that player with a blank label on the board and the victory screen.
+      name: cleanUsername(names[i] ?? "") || `Player ${i + 1}`,
       colorIndex: colorIndices[i],
       isAI: isAI[i],
       difficulty: difficulty[i],
@@ -471,7 +474,8 @@ export function SetupScreen({ onBack, onStart }: Props) {
                     value={names[i]}
                     onChange={(e) => {
                       const next = names.slice();
-                      next[i] = e.target.value.slice(0, 16);
+                      // By characters, not UTF-16 units: slicing units cut a pasted emoji in half.
+                      next[i] = Array.from(e.target.value).slice(0, USERNAME_MAX).join("");
                       setNames(next);
                     }}
                     className="min-w-0 rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[oklch(0.72_0.18_235/0.6)]"

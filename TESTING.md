@@ -72,7 +72,11 @@ Player-behaviour suites drive the real screens rather than the engine:
 - `GameScreen.silly.test.tsx` — taps hammered before React can re-render (one move, one turn),
   taps on an opponent's cell or during the bot's turn, leaving mid-explosion, and leaving or killing
   the app mid-match (a loss, recorded once; free if nothing was played or every move was undone;
-  never in pass-and-play)
+  never in pass-and-play), and Back and Menu asking "Leave match?" only when a loss is at stake,
+  with Back closing Tile Info or the question first
+- `lib/__tests__/durable-storage.test.ts` — a kill straight after a move: the native mirror puts
+  the lost write back at launch, never over newer local data, and a broken native store never
+  breaks a save
 - `Providers.persistence.test.tsx` — every challenge claim pays its XP (only the first one did), a
   double tap on CLAIM pays once, progress survives a restart, and a second browser tab's writes are
   picked up instead of overwritten

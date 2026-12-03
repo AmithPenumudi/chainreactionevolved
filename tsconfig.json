@@ -4,6 +4,7 @@
     "src/**/*.tsx",
     "vite.config.ts",
     "vite.capacitor.config.ts",
+    "capacitor-src/**/*.ts",
     "capacitor-src/**/*.tsx",
     "eslint.config.js"
   ],

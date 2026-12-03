@@ -7,6 +7,7 @@ import { ProfileProvider } from "../ProfileProvider";
 import { ChallengeProvider } from "../ChallengeProvider";
 import type { MatchConfig } from "../SetupScreen";
 import { DEFAULT_RULES, type PlayerConfig } from "@/game/engine";
+import { runBackGuard } from "@/lib/back-guard";
 
 /*
  * The things an impatient or careless player does to a match: hammering a cell, tapping on the
@@ -76,13 +77,13 @@ function cfg(players: PlayerConfig[], rows = 6, cols = 9): MatchConfig {
   };
 }
 
-async function mount(c: MatchConfig) {
+async function mount(c: MatchConfig, onExit: () => void = () => {}) {
   await act(async () => {
     root.render(
       <SettingsProvider>
         <ProfileProvider>
           <ChallengeProvider>
-            <GameScreen config={c} onExit={() => {}} onRematch={() => {}} />
+            <GameScreen config={c} onExit={onExit} onRematch={() => {}} />
           </ChallengeProvider>
         </ProfileProvider>
       </SettingsProvider>,
@@ -290,5 +291,106 @@ describe("leaving a match against bots counts as a loss", () => {
     await act(async () => root.unmount());
     root = createRoot(host);
     expect(games()).toBe(0);
+  });
+});
+
+describe("Back and Menu never cost a match by accident", () => {
+  const vsBot = () => cfg([human(0), bot(1)], 3, 3);
+  const btn = (text: RegExp) =>
+    [...host.querySelectorAll("button")].find((b) => text.test(b.textContent ?? "")) as
+      HTMLButtonElement | undefined;
+  const prompt = () => host.textContent?.includes("LEAVE MATCH?") ?? false;
+  const games = () =>
+    JSON.parse(window.localStorage.getItem("cr-profile-v1") ?? "null")?.stats.classic.games ?? 0;
+  async function humanTurn() {
+    await act(async () => {
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cell(r, c).click();
+    });
+    await advance(3000);
+  }
+  /** What the hardware Back key does: `Screens` asks the guard on popstate. */
+  async function pressBack() {
+    let consumed = false;
+    await act(async () => {
+      consumed = runBackGuard();
+    });
+    return consumed;
+  }
+
+  it("before any move, Menu and Back leave at once with no question", async () => {
+    const onExit = vi.fn();
+    await mount(vsBot(), onExit);
+    expect(await pressBack()).toBe(false);
+    await act(async () => btn(/← MENU/)!.click());
+    expect(prompt()).toBe(false);
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("after a move, Menu asks first; Keep playing stays and records nothing", async () => {
+    const onExit = vi.fn();
+    await mount(vsBot(), onExit);
+    await humanTurn();
+    await act(async () => btn(/← MENU/)!.click());
+    expect(prompt()).toBe(true);
+    expect(onExit).not.toHaveBeenCalled();
+    await act(async () => btn(/KEEP PLAYING/)!.click());
+    expect(prompt()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
+    expect(games()).toBe(0);
+  });
+
+  it("after a move, Back asks first; a second Back dismisses the question", async () => {
+    const onExit = vi.fn();
+    await mount(vsBot(), onExit);
+    await humanTurn();
+    expect(await pressBack()).toBe(true);
+    expect(prompt()).toBe(true);
+    expect(await pressBack()).toBe(true);
+    expect(prompt()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it("confirming Leave exits, lets the exit's own popstate through, and records one loss", async () => {
+    const onExit = vi.fn();
+    await mount(vsBot(), onExit);
+    await humanTurn();
+    await act(async () => btn(/← MENU/)!.click());
+    await act(async () => btn(/^LEAVE$/)!.click());
+    expect(onExit).toHaveBeenCalledTimes(1);
+    // The navigation that follows arrives as a popstate; the guard must not block it.
+    expect(await pressBack()).toBe(false);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    expect(games()).toBe(1);
+  });
+
+  it("Back closes Tile Info instead of leaving the match", async () => {
+    const onExit = vi.fn();
+    await mount(
+      {
+        ...cfg([human(0), human(1)], 9, 9),
+        modeKind: "arena",
+        arenaMapId: "standard",
+      },
+      onExit,
+    );
+    await act(async () => btn(/TILE INFO/)!.click());
+    expect(host.querySelectorAll("button").length).toBeGreaterThan(0);
+    // The panel is the full-screen overlay; the TILE INFO toggle in the header stays either way.
+    const open = () => host.querySelector(".fixed.inset-0.z-40") !== null;
+    expect(open()).toBe(true);
+    expect(await pressBack()).toBe(true);
+    expect(open()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
+    // Nothing else to close in pass-and-play: the next Back leaves.
+    expect(await pressBack()).toBe(false);
+  });
+
+  it("the guard is released when the game screen closes", async () => {
+    await mount(vsBot());
+    await humanTurn();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    expect(await pressBack()).toBe(false);
   });
 });
